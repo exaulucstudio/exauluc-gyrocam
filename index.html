@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>GyroCam | ExauLuc Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Sidebar (desktop) -->
+  <nav class="sidebar">
+    <div class="logo">GYRO<span>CAM</span><small>EXAULUC STUDIO</small></div>
+    <button class="nav-btn active" data-tab="capture-section"><span class="nav-icon">●</span> Capture</button>
+    <button class="nav-btn" data-tab="visualizer-section"><span class="nav-icon">◈</span> Visualizer</button>
+    <button class="nav-btn" data-tab="processing-section"><span class="nav-icon">◎</span> Processing</button>
+    <button class="nav-btn" data-tab="export-section"><span class="nav-icon">▼</span> Export</button>
+    <button class="nav-btn" data-tab="docs-section"><span class="nav-icon">?</span> Tutorial</button>
+    <div class="sidebar-footer">
+      <button id="btn-reset-session" class="btn btn-danger btn-sm btn-full">↺ Reset Session</button>
+    </div>
+  </nav>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav">
+    <button class="mobile-nav-btn active" data-tab="capture-section"><span class="mobile-nav-icon">●</span><span>Capture</span></button>
+    <button class="mobile-nav-btn" data-tab="visualizer-section"><span class="mobile-nav-icon">◈</span><span>Viz</span></button>
+    <button class="mobile-nav-btn" data-tab="processing-section"><span class="mobile-nav-icon">◎</span><span>Process</span></button>
+    <button class="mobile-nav-btn" data-tab="export-section"><span class="mobile-nav-icon">▼</span><span>Export</span></button>
+    <button class="mobile-nav-btn" data-tab="docs-section"><span class="mobile-nav-icon">?</span><span>Tutorial</span></button>
+  </nav>
+
+  <main>
+    <!-- Workflow Indicator -->
+    <div class="workflow-indicator">
+      <div class="workflow-step active" data-step="0"><span class="step-num">1</span><span class="step-label">Capture</span></div>
+      <span class="workflow-arrow">→</span>
+      <div class="workflow-step" data-step="1"><span class="step-num">2</span><span class="step-label">Preview</span></div>
+      <span class="workflow-arrow">→</span>
+      <div class="workflow-step" data-step="2"><span class="step-num">3</span><span class="step-label">Process</span></div>
+      <span class="workflow-arrow">→</span>
+      <div class="workflow-step" data-step="3"><span class="step-num">4</span><span class="step-label">Export</span></div>
+    </div>
+
+    <!-- ==================== CAPTURE ==================== -->
+    <section id="capture-section" class="active">
+      <h1>Capture</h1>
+      <p class="subtitle">Record iPhone gyroscope rotation rates live. Export structured JSON for the processing pipeline. HTTPS is mandatory for iOS sensor access.</p>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Session Control</div>
+          <div id="capture-status" class="pill idle">Waiting for permission</div>
+        </div>
+
+        <div id="https-warning" class="warning-box hidden">
+          <strong>HTTPS Required for iOS Sensors</strong>
+          Safari blocks gyroscope access on non-secure origins. Serve this page over HTTPS to enable sensor capture.
+        </div>
+
+        <div class="flex-row mb-lg">
+          <button id="btn-permission" class="btn btn-secondary">1. Request Permission</button>
+          <button id="btn-start" class="btn btn-success" disabled>2. Start Recording</button>
+          <button id="btn-stop" class="btn btn-danger" disabled>3. Stop</button>
+          <button id="btn-export-raw" class="btn btn-primary" disabled>Export JSON</button>
+        </div>
+
+        <div class="grid-3 mb-lg">
+          <div class="card card-inner">
+            <div class="card-title">Session Timer</div>
+            <div id="timer" class="mono-display">00:00.00</div>
+          </div>
+          <div class="card card-inner">
+            <div class="card-title">Frames Captured</div>
+            <div id="frame-count" class="mono-display">0</div>
+          </div>
+          <div class="card card-inner">
+            <div class="card-title">Est. JSON Size</div>
+            <div id="json-size" class="mono-display">0 KB</div>
+          </div>
+        </div>
+
+        <div class="card-title mt-sm">Live Gyroscope Rates</div>
+        <div class="meter">
+          <div class="meter-label">ALPHA</div>
+          <div class="meter-bar-bg"><div id="bar-alpha" class="meter-bar-fill" style="width:50%; background:var(--accent-orange); margin-left:auto;"></div></div>
+          <div id="val-alpha" class="meter-value">0.00 °/s</div>
+        </div>
+        <div class="meter">
+          <div class="meter-label">BETA</div>
+          <div class="meter-bar-bg"><div id="bar-beta" class="meter-bar-fill" style="width:50%; background:var(--accent-cyan); margin-left:auto;"></div></div>
+          <div id="val-beta" class="meter-value">0.00 °/s</div>
+        </div>
+        <div class="meter">
+          <div class="meter-label">GAMMA</div>
+          <div class="meter-bar-bg"><div id="bar-gamma" class="meter-bar-fill" style="width:50%; background:var(--accent-green); margin-left:auto;"></div></div>
+          <div id="val-gamma" class="meter-value">0.00 °/s</div>
+        </div>
+
+        <div class="tip-box mt-sm">
+          <strong>Axis Mapping</strong>
+          Alpha = Yaw (Y) &nbsp;|&nbsp; Beta = Pitch (X) &nbsp;|&nbsp; Gamma = Roll (Z). These rates are integrated into relative angles — not absolute compass orientation.
+        </div>
+
+        <div class="mt-sm">
+          <button id="btn-quick-process" class="btn btn-secondary" disabled>Send Capture to Processing →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISUALIZER ==================== -->
+    <section id="visualizer-section">
+      <h1>Visualizer</h1>
+      <p class="subtitle">Preview camera motion in 3D before export. Compare raw integration against smoothed presets. Use this to judge the "handheld feel".</p>
+
+      <div class="card card-padded-sm">
+        <div class="viz-layout">
+          <div class="viz-canvas-wrap" id="viz-canvas-container">
+            <div class="viz-overlay">
+              <div class="viz-controls">
+                <button id="viz-play" class="btn btn-secondary btn-sm">▶ Play</button>
+                <button id="viz-pause" class="btn btn-secondary btn-sm">⏸ Pause</button>
+                <button id="viz-reset" class="btn btn-secondary btn-sm">↺ Reset</button>
+                <select id="viz-speed" class="select-styled">
+                  <option value="0.5">0.5x</option>
+                  <option value="1" selected>1x</option>
+                  <option value="2">2x</option>
+                </select>
+                <select id="viz-preset" class="select-styled">
+                  <option value="handheld">Handheld</option>
+                  <option value="semistable">Semi Stable</option>
+                  <option value="ultrasmooth">Ultra Smooth</option>
+                </select>
+                <select id="viz-view" class="select-styled">
+                  <option value="both">Both</option>
+                  <option value="raw">Raw Only</option>
+                  <option value="smooth">Smooth Only</option>
+                </select>
+              </div>
+              <div class="viz-readout">
+                <div class="row"><span>TIME</span> <span id="viz-time" class="text-right">00:00.00</span></div>
+                <div class="row text-orange"><span>RAW YPR</span> <span id="viz-raw-readout">0° 0° 0°</span></div>
+                <div class="row text-cyan"><span>SMO YPR</span> <span id="viz-sm-readout">0° 0° 0°</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="timeline-container">
+            <span class="timeline-label">0s</span>
+            <input type="range" id="viz-timeline" class="timeline-slider" min="0" max="100" value="0" step="0.001">
+            <span id="viz-duration-label" class="timeline-label-right">0s</span>
+          </div>
+
+          <div class="graph-container">
+            <canvas id="graph-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PROCESSING ==================== -->
+    <section id="processing-section">
+      <h1>Processing</h1>
+      <p class="subtitle">Smooth rates → integrate angles → radians → 24 FPS resampling. This is the technical core. Always smooth rates, never angles.</p>
+
+      <div class="card">
+        <div class="card-header"><div class="card-title">Upload Raw Capture</div></div>
+        <div class="drop-zone" id="drop-zone">
+          <div class="drop-zone-icon">📁</div>
+          <strong>Drop GyroCap JSON here</strong>
+          <div class="drop-zone-hint">or click to browse files</div>
+          <input type="file" id="file-input" class="drop-zone-input" accept=".json">
+        </div>
+        <div id="file-info" class="hidden mt-sm">
+          <div class="grid-info text-mono-muted">
+            <div>Duration: <span id="info-duration" class="text-mono-accent">-</span></div>
+            <div>Frames: <span id="info-frames" class="text-mono-accent">-</span></div>
+            <div>Avg FPS: <span id="info-fps" class="text-mono-accent">-</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="process-actions" class="hidden mb-lg">
+        <button id="btn-process" class="btn btn-primary btn-lg">▶ Process All Presets</button>
+        <span class="text-mono-muted">Generates Handheld, Semi Stable, and Ultra Smooth</span>
+      </div>
+
+      <div id="process-results" class="hidden">
+        <div class="preset-grid" id="preset-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== EXPORT ==================== -->
+    <section id="export-section">
+      <h1>Export</h1>
+      <p class="subtitle">Generate Roblox-ready animation data. Lua injection is the recommended method. RBXMX is provided as a fallback.</p>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Export Settings</div>
+        </div>
+
+        <div class="flex-row-lg mb-lg">
+          <label class="field-label">Preset:</label>
+          <select id="export-preset" class="select-styled-lg">
+            <option value="handheld">Handheld</option>
+            <option value="semistable">Semi Stable</option>
+            <option value="ultrasmooth">Ultra Smooth</option>
+          </select>
+          <span id="export-frame-info" class="text-mono-muted"></span>
+        </div>
+
+        <div class="warning-box">
+          <strong>Exact Names Required</strong>
+          Your rig must contain parts named exactly <code>CameraRoot</code> and <code>CameraRot</code>. A single typo will silently fail in Moon Animator.
+        </div>
+
+        <div class="grid-2 mt-lg">
+          <div>
+            <div class="card-header card-header-tight">
+              <div class="card-title card-title-green">Lua Injection Script (Recommended)</div>
+            </div>
+            <div class="code-block" id="lua-preview">-- Process data in the Processing tab to generate Lua output...</div>
+            <div class="code-actions">
+              <button id="btn-copy-lua" class="btn btn-secondary">Copy to Clipboard</button>
+              <button id="btn-download-lua" class="btn btn-primary">Download .lua</button>
+              <button id="btn-expand-lua" class="btn btn-secondary">⛶ Expand</button>
+            </div>
+          </div>
+          <div>
+            <div class="card-header card-header-tight">
+              <div class="card-title card-title-yellow">RBXMX Fallback</div>
+            </div>
+            <div class="code-block" id="rbxmx-preview">-- Process data in the Processing tab to generate RBXMX output...</div>
+            <div class="code-actions">
+              <button id="btn-copy-rbxmx" class="btn btn-secondary">Copy to Clipboard</button>
+              <button id="btn-download-rbxmx" class="btn btn-primary">Download .rbxmx</button>
+              <button id="btn-expand-rbxmx" class="btn btn-secondary">⛶ Expand</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+<!-- ==================== DOCUMENTATION ==================== -->
+<section id="docs-section">
+  <h1>Tutorial</h1>
+  <p class="subtitle">Follow this guide from start to finish to capture gyro motion, process it, and bring it into Roblox as a realistic handheld camera animation.</p>
+
+  <div class="card doc-section">
+
+    <h3>1. What You Are Building</h3>
+    <p>
+      GyroCam turns real iPhone motion into cinematic camera animation for Roblox.
+      The idea is simple:
+      <strong>rotation comes from the phone</strong>, and <strong>position comes from you</strong>.
+      The phone gives the camera a human feel, while you decide where the camera moves in the scene.
+    </p>
+
+    <h3>2. The Full Workflow</h3>
+    <ol>
+      <li><strong>Capture</strong> motion on your iPhone.</li>
+      <li><strong>Send</strong> the capture to Processing.</li>
+      <li><strong>Preview</strong> the motion in the Visualizer.</li>
+      <li><strong>Choose</strong> the preset that feels right.</li>
+      <li><strong>Export</strong> the Roblox animation files.</li>
+      <li><strong>Import</strong> the camera rig into Roblox Studio.</li>
+      <li><strong>Run</strong> the Lua injector script.</li>
+      <li><strong>Bring</strong> the animation into Moon Animator.</li>
+      <li><strong>Animate</strong> the camera position manually.</li>
+    </ol>
+
+    <h3>3. Step One: Start on Your iPhone</h3>
+    <ol>
+      <li>Open the GyroCam website on your iPhone.</li>
+      <li>Tap <strong>Request Permission</strong>.</li>
+      <li>Allow motion access when iOS asks.</li>
+      <li>Tap <strong>Start Recording</strong>.</li>
+      <li>Move your phone the way you want the camera to feel.</li>
+      <li>Tap <strong>Stop</strong> when the capture is finished.</li>
+      <li>Tap <strong>Send Capture to Processing</strong>.</li>
+    </ol>
+
+    <p>
+      The live values are the raw gyroscope rotation rates:
+      <code>alpha</code>, <code>beta</code>, and <code>gamma</code>.
+      They are measured in degrees per second, not in absolute angles.
+    </p>
+
+    <h3>4. What the Axes Mean</h3>
+    <ul>
+      <li><code>beta</code> = pitch, up and down movement, mapped to X.</li>
+      <li><code>alpha</code> = yaw, left and right movement, mapped to Y.</li>
+      <li><code>gamma</code> = roll, tilt movement, mapped to Z.</li>
+    </ul>
+
+    <h3>5. Step Two: Process the Capture</h3>
+    <ol>
+      <li>The app smooths the gyro rates with EMA.</li>
+      <li>The smoothed rates are integrated into angles.</li>
+      <li>The angles are converted to radians.</li>
+      <li>The result is resampled to 24 FPS.</li>
+    </ol>
+
+    <p>
+      This is the technical core of the system.
+      The output is now ready for Roblox instead of being just raw sensor noise.
+    </p>
+
+    <h3>6. Step Three: Check the Visualizer</h3>
+    <p>
+      Open the Visualizer tab to inspect the motion before export.
+      The visualizer shows:
+    </p>
+    <ul>
+      <li><strong>RAW</strong> in orange/red.</li>
+      <li><strong>SMOOTH</strong> in blue/cyan.</li>
+      <li>Live yaw, pitch, and roll values.</li>
+      <li>A 3D preview of the camera motion.</li>
+      <li>A graph comparing the curves.</li>
+    </ul>
+
+    <p>
+      Use the playback controls to decide whether the motion feels right.
+      Switch between <strong>Handheld</strong>, <strong>Semi Stable</strong>, and <strong>Ultra Smooth</strong> to compare the look.
+    </p>
+
+    <h3>7. Picking the Right Preset</h3>
+    <div class="preset-grid">
+      <div class="card preset-card">
+        <div class="card-title">Handheld</div>
+        <p class="metric"><span>Weights:</span> 0.7 / 0.3</p>
+        <p class="metric"><span>Feel:</span> natural, alive, handheld, slightly unstable</p>
+      </div>
+      <div class="card preset-card">
+        <div class="card-title">Semi Stable</div>
+        <p class="metric"><span>Weights:</span> 0.85 / 0.15</p>
+        <p class="metric"><span>Feel:</span> balanced, controlled, still human</p>
+      </div>
+      <div class="card preset-card">
+        <div class="card-title">Ultra Smooth</div>
+        <p class="metric"><span>Weights:</span> 0.95 / 0.05</p>
+        <p class="metric"><span>Feel:</span> calm, very stable, best for slow shots</p>
+      </div>
+    </div>
+
+    <h3>8. Step Four: Export the Animation</h3>
+    <ol>
+      <li>Open the Export tab.</li>
+      <li>Select the preset you want to use.</li>
+      <li>Download the <strong>Lua injection script</strong>.</li>
+      <li>Use the RBXMX fallback only if needed.</li>
+    </ol>
+
+    <p>
+      The Lua method is highly recommended because it is more reliable inside Roblox Studio.
+    </p>
+
+    <h3>9. Transfer the File to Your Computer</h3>
+
+<p>
+At this point, you are still on your phone. The exported file needs to be moved to your computer before you can use it in Roblox Studio.
+</p>
+
+<p>
+There are multiple ways to do this. Use whatever works for you:
+</p>
+
+<ul>
+  <li><strong>Google Drive (recommended)</strong></li>
+  <li>AirDrop (Mac only)</li>
+  <li>Email</li>
+  <li>USB transfer</li>
+</ul>
+
+<h4>Using Google Drive</h4>
+<ol>
+  <li>Download the <code>.lua</code> file on your phone.</li>
+  <li>Open Google Drive.</li>
+  <li>Tap <strong>Upload</strong> and select the file.</li>
+  <li>Wait for it to finish uploading.</li>
+  <li>On your PC, open Google Drive.</li>
+  <li>Download the same file to your computer.</li>
+</ol>
+
+<div class="tip-box">
+  <strong>Important</strong><br>
+  When downloading the file, make sure it is saved as <code>.lua</code> and not <code>.txt</code>.
+  If needed, change the file type to “All Files” before saving.
+</div>
+
+    <h3>10. Get the Camera Rig</h3>
+    <p>
+      Download the Camera Rig model from the Google Drive link below, then import it into Roblox Studio.
+    </p>
+
+<a href="https://drive.google.com/file/d/1zvbSFxm5bu2R-Naorpuftx155Prtj9z_/view?usp=sharing" 
+   target="_blank" 
+   class="btn btn-primary">
+  Download Camera Rig (.RBXM)
+</a>
+
+    <p>
+      The rig should contain this structure:
+    </p>
+
+    <pre class="code-block">CameraRig (Model)
+└── CameraRoot (position)
+    └── CameraRot (rotation)</pre>
+
+    <h3>11. Step Five: Import the Rig Into Roblox Studio</h3>
+    <ol>
+      <li>Download the <code>.rbxm</code> rig file from Google Drive.</li>
+      <li>Open it in Roblox Studio.</li>
+      <li>Verify that the model contains <code>CameraRoot</code> and <code>CameraRot</code>.</li>
+      <li>Keep the names exactly as written.</li>
+    </ol>
+
+    <h3>12. Step Six: Run the Lua Injector</h3>
+    <ol>
+      <li>Copy the Lua injection script from the Export tab.</li>
+      <li>Paste it into a <strong>Script</strong> inside <code>ServerScriptService</code>.</li>
+      <li>Do not use a LocalScript or ModuleScript.</li>
+      <li>Click <strong>Run</strong> in Roblox Studio.</li>
+      <li>The generated KeyframeSequence will appear in <code>ServerStorage</code>.</li>
+    </ol>
+
+    <p>
+      When the script runs, it creates the animation data directly in Roblox.
+      This is the recommended path because it is more reliable than drag-and-drop import.
+    </p>
+
+    <h3>13. Step Seven: Copy the Generated KeyframeSequence</h3>
+    <ol>
+      <li>While the game is running, find the generated KeyframeSequence in <code>ServerStorage</code>.</li>
+      <li>Copy it from the Explorer.</li>
+      <li>Stop the simulation.</li>
+      <li>Paste it back into your project storage if needed.</li>
+    </ol>
+
+    <p>
+      This keeps the generated animation available even after you stop the test session.
+    </p>
+
+<h3>14. Step Nine: Import Everything into Moon Animator</h3>
+
+<p>
+Now you are inside Roblox Studio. This is where the animation becomes usable.
+</p>
+
+<ol>
+  <li>Open <strong>Moon Animator</strong>.</li>
+  <li>Create a new animation (<strong>New Moon 2 File</strong>).</li>
+  <li>Select your <strong>CameraRig</strong> as the rig.</li>
+</ol>
+
+<p>
+At this point, you should see this rig structure:
+</p>
+
+<pre class="code-block">CameraRig
+└── CameraRot</pre>
+
+<p>
+Then, import <code>CameraRoot</code> separately from the camera rig in Moon Animator.
+</p>
+
+<h4>Import the Rotation Animation</h4>
+
+<ol>
+  <li>Click <strong>File → Import</strong> in Moon Animator.</li>
+  <li>Select the <strong>KeyframeSequence</strong> you generated earlier.</li>
+  <li>Confirm the import.</li>
+</ol>
+
+<p>
+The animation will be applied to <code>CameraRot</code>.
+</p>
+
+<div class="tip-box">
+  <strong>Important</strong><br>
+  If nothing moves, make sure:
+  <ul>
+    <li><code>CameraRot</code> exists and is named exactly the same.</li>
+    <li>The KeyframeSequence was generated correctly.</li>
+    <li>You selected the correct rig when creating the animation.</li>
+  </ul>
+</div>
+
+<h4>Understand What Moves What</h4>
+
+<ul>
+  <li><strong>CameraRot</strong> → handles rotation (DO NOT touch it manually)</li>
+  <li><strong>CameraRoot</strong> → handles position (this is what you animate)</li>
+</ul>
+
+<p>
+You now control the camera like a real operator:
+you move <code>CameraRoot</code> for positioning, while <code>CameraRot</code> keeps the natural handheld motion.
+</p>
+
+    <h3>15. Step Nine: Animate the Camera Position</h3>
+    <p>
+      This is where you become the camera operator.
+      Use <code>CameraRoot</code> to control the camera’s movement through the scene:
+    </p>
+    <ul>
+      <li>Move it forward for a push-in.</li>
+      <li>Move it sideways for a truck or slide.</li>
+      <li>Move it up or down for a tilt-like travel.</li>
+      <li>Use it to frame the shot.</li>
+    </ul>
+
+    <p>
+      <code>CameraRot</code> stays responsible for the gyro-driven handheld feel.
+      <code>CameraRoot</code> is the artistic movement layer.
+    </p>
+
+    <h3>16. Why This Works</h3>
+    <p>
+      Real camera operators never move in perfectly clean lines.
+      The tiny imperfections in your hand make the shot feel real.
+      GyroCam captures that feeling and lets you combine it with deliberate camera blocking.
+    </p>
+
+    <h3>17. Final Result</h3>
+    <p>
+      If everything is set up correctly, you get a camera that feels physically held, not mechanically animated.
+      That is the whole point of GyroCam.
+    </p>
+
+  </div>
+</section>
+  </main>
+
+  <!-- Code Expand Modal -->
+  <div id="code-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-title">Export Code</h3>
+        <button id="modal-close" class="modal-close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="code-block" id="modal-body-content"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="modal-copy" class="btn btn-secondary">Copy to Clipboard</button>
+        <button id="modal-download" class="btn btn-primary">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
